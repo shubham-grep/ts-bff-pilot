@@ -18,6 +18,11 @@ interface UsersQuery {
   role?: string;
 }
 
+interface CreateUserBody {
+  name?: unknown;
+  role?: unknown;
+}
+
 const users: User[] = [
   {
     id: 1,
@@ -83,6 +88,46 @@ app.get(
     }
 
     return response.status(200).json(user);
+  },
+);
+
+
+app.post(
+  "/api/users",
+  (
+    request: Request<
+      Record<string, never>,
+      unknown,
+      CreateUserBody | undefined,
+      Record<string, never>
+    >,
+    response: Response,
+  ) => {
+    const { name, role } = request.body ?? {};
+
+    if (typeof name !== "string" || name.trim().length === 0) {
+      return response.status(400).json({
+        error: "name must be a non-empty string",
+      });
+    }
+
+    if (role !== "learner" && role !== "admin") {
+      return response.status(400).json({
+        error: "role must be either learner or admin",
+      });
+    }
+
+    const id = (users.at(-1)?.id ?? 0) + 1;
+
+    const user: User = {
+      id,
+      name: name.trim(),
+      role,
+    };
+
+    users.push(user);
+
+    return response.status(201).json(user);
   },
 );
 

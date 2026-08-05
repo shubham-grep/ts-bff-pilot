@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from "express";
+import { rateLimiter } from "./middleware/rate-limiter.js";
 
 const app = express();
 
@@ -36,6 +37,7 @@ const users: User[] = [
   },
 ];
 
+
 app.get("/health", (_request: Request, response: Response) => {
   response.status(200).json({
     status: "ok",
@@ -43,6 +45,10 @@ app.get("/health", (_request: Request, response: Response) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// putting middleware after /health so that /health is unrestricted - order of route handler placement matters in express
+
+app.use("/api", rateLimiter);
 
 app.get(
   "/api/users",

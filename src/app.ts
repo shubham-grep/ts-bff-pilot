@@ -1,9 +1,9 @@
-import express, { type Request, type Response } from "express";
+import express, {
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
 import { rateLimiter } from "./middleware/rate-limiter.js";
-
-const app = express();
-
-app.use(express.json());
 
 interface User {
   id: number;
@@ -24,117 +24,131 @@ interface CreateUserBody {
   role?: unknown;
 }
 
-const users: User[] = [
-  {
-    id: 1,
-    name: "Shubham",
-    role: "learner",
-  },
-  {
-    id: 2,
-    name: "Admin User",
-    role: "admin",
-  },
-];
+interface CreateAppOptions {
+  apiRateLimiter?: RequestHandler;
+}
+
+function createApp({ apiRateLimiter = rateLimiter }: CreateAppOptions = {}) {
+  const app = express();
+  const users: User[] = [
+    {
+      id: 1,
+      name: "Shubham",
+      role: "learner",
+    },
+    {
+      id: 2,
+      name: "Admin User",
+      role: "admin",
+    },
+  ];
+
+  app.use(express.json());
 
 
-app.get("/health", (_request: Request, response: Response) => {
-  response.status(200).json({
-    status: "ok",
-    service: "dashboard-bff",
-    timestamp: new Date().toISOString(),
+  app.get("/health", (_request: Request, response: Response) => {
+    response.status(200).json({
+      status: "ok",
+      service: "dashboard-bff",
+      timestamp: new Date().toISOString(),
+    });
   });
-});
 
-// putting middleware after /health so that /health is unrestricted - order of route handler placement matters in express
+  // Putting middleware after /health keeps /health unrestricted.
+  // Route and middleware placement order matters in Express.
 
-app.use("/api", rateLimiter);
+  app.use("/api", apiRateLimiter);
 
-app.get(
-  "/api/users",
-  (
-    request: Request<Record<string, never>, unknown, unknown, UsersQuery>,
-    response: Response,
-  ) => {
-    const { role } = request.query;
+  app.get(
+    "/api/users",
+    (
+      request: Request<Record<string, never>, unknown, unknown, UsersQuery>,
+      response: Response,
+    ) => {
+      const { role } = request.query;
 
-    if (role === undefined) {
-      return response.status(200).json(users);
-    }
+      if (role === undefined) {
+        return response.status(200).json(users);
+      }
 
-    if (role !== "learner" && role !== "admin") {
-      return response.status(400).json({
-        error: "role must be either learner or admin",
-      });
-    }
+      if (role !== "learner" && role !== "admin") {
+        return response.status(400).json({
+          error: "role must be either learner or admin",
+        });
+      }
 
-    const filteredUsers = users.filter((user) => user.role === role);
+      const filteredUsers = users.filter((user) => user.role === role);
 
-    return response.status(200).json(filteredUsers);
-  },
-);
+      return response.status(200).json(filteredUsers);
+    },
+  );
 
-app.get(
-  "/api/users/:userId",
-  (request: Request<UserRouteParams>, response: Response) => {
-    const userId = Number(request.params.userId);
+  app.get(
+    "/api/users/:userId",
+    (request: Request<UserRouteParams>, response: Response) => {
+      const userId = Number(request.params.userId);
 
-    if (!Number.isInteger(userId)) {
-      return response.status(400).json({
-        error: "userId must be an integer",
-      });
-    }
+      if (!Number.isInteger(userId)) {
+        return response.status(400).json({
+          error: "userId must be an integer",
+        });
+      }
 
-    const user = users.find((candidate) => candidate.id === userId);
+      const user = users.find((candidate) => candidate.id === userId);
 
-    if (!user) {
-      return response.status(404).json({
-        error: "User not found",
-      });
-    }
+      if (!user) {
+        return response.status(404).json({
+          error: "User not found",
+        });
+      }
 
-    return response.status(200).json(user);
-  },
-);
+      return response.status(200).json(user);
+    },
+  );
 
+  app.post(
+    "/api/users",
+    (
+      request: Request<
+        Record<string, never>,
+        unknown,
+        CreateUserBody | undefined,
+        Record<string, never>
+      >,
+      response: Response,
+    ) => {
+      const { name, role } = request.body ?? {};
 
-app.post(
-  "/api/users",
-  (
-    request: Request<
-      Record<string, never>,
-      unknown,
-      CreateUserBody | undefined,
-      Record<string, never>
-    >,
-    response: Response,
-  ) => {
-    const { name, role } = request.body ?? {};
+      if (typeof name !== "string" || name.trim().length === 0) {
+        return response.status(400).json({
+          error: "name must be a non-empty string",
+        });
+      }
 
-    if (typeof name !== "string" || name.trim().length === 0) {
-      return response.status(400).json({
-        error: "name must be a non-empty string",
-      });
-    }
+      if (role !== "learner" && role !== "admin") {
+        return response.status(400).json({
+          error: "role must be either learner or admin",
+        });
+      }
 
-    if (role !== "learner" && role !== "admin") {
-      return response.status(400).json({
-        error: "role must be either learner or admin",
-      });
-    }
+      const id = (users.at(-1)?.id ?? 0) + 1;
 
-    const id = (users.at(-1)?.id ?? 0) + 1;
+      const user: User = {
+        id,
+        name: name.trim(),
+        role,
+      };
 
-    const user: User = {
-      id,
-      name: name.trim(),
-      role,
-    };
+      users.push(user);
 
-    users.push(user);
+      return response.status(201).json(user);
+    },
+  );
 
-    return response.status(201).json(user);
-  },
-);
+  return app;
+}
 
-export { app };
+const app = createApp();
+
+export { app, createApp };
+export type { CreateAppOptions };
